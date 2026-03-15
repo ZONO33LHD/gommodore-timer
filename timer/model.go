@@ -145,28 +145,25 @@ func (m Model) View() string {
 
 func (m Model) timerView() string {
 	color := phaseColor(m.phase)
-	var b strings.Builder
+	var lines []string
 
 	// Title
-	title := titleStyle.Render("🍅 GOMMODORE TIMER")
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, title))
-	b.WriteString("\n\n")
+	lines = append(lines, titleStyle.Render("GOMMODORE TIMER"))
+	lines = append(lines, "")
 
 	// Phase
-	phaseLine := phaseStyle.Foreground(color).Render(fmt.Sprintf("── %s ──", m.phase))
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, phaseLine))
-	b.WriteString("\n\n")
+	lines = append(lines, phaseStyle.Foreground(color).Render(fmt.Sprintf("-- %s --", m.phase)))
+	lines = append(lines, "")
 
 	// Time
 	minutes := int(m.remaining.Minutes())
 	seconds := int(m.remaining.Seconds()) % 60
 	timeStr := fmt.Sprintf("%02d:%02d", minutes, seconds)
-	timeRendered := timerStyle.Foreground(color).Render(timeStr)
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, timeRendered))
-	b.WriteString("\n\n")
+	lines = append(lines, timerStyle.Foreground(color).Render(timeStr))
+	lines = append(lines, "")
 
 	// Progress bar
-	barWidth := 30
+	barWidth := 24
 	progress := 0.0
 	if m.total > 0 {
 		progress = 1.0 - float64(m.remaining)/float64(m.total)
@@ -176,78 +173,64 @@ func (m Model) timerView() string {
 		filled = barWidth
 	}
 	pct := int(progress * 100)
-	bar := progressBarFilled.Foreground(color).Render(strings.Repeat("█", filled)) +
-		progressBarEmpty.Render(strings.Repeat("░", barWidth-filled)) +
-		fmt.Sprintf("  %d%%", pct)
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, bar))
-	b.WriteString("\n\n")
+	bar := progressBarFilled.Foreground(color).Render(strings.Repeat("#", filled)) +
+		progressBarEmpty.Render(strings.Repeat(".", barWidth-filled)) +
+		fmt.Sprintf(" %d%%", pct)
+	lines = append(lines, bar)
+	lines = append(lines, "")
 
 	// Session info
 	if m.phase == PhaseWork {
 		sessionsUntilLong := m.config.LongBreakAfter - m.completedSessions
-		info := sessionInfoStyle.Render(fmt.Sprintf("Session %d of %d until long break", m.completedSessions+1, m.completedSessions+sessionsUntilLong))
-		b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, info))
+		lines = append(lines, sessionInfoStyle.Render(fmt.Sprintf("Session %d of %d until long break", m.completedSessions+1, m.completedSessions+sessionsUntilLong)))
 	} else {
-		info := sessionInfoStyle.Render("Break time - relax!")
-		b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, info))
+		lines = append(lines, sessionInfoStyle.Render("Break time - relax!"))
 	}
-	b.WriteString("\n")
 
 	// State indicator
 	if m.state != StateIdle {
-		stateStr := ""
 		switch m.state {
 		case StateRunning:
-			stateStr = lipgloss.NewStyle().Foreground(color).Render("▶ Running")
+			lines = append(lines, lipgloss.NewStyle().Foreground(color).Render("> Running"))
 		case StatePaused:
-			stateStr = lipgloss.NewStyle().Foreground(color).Render("⏸ Paused")
+			lines = append(lines, lipgloss.NewStyle().Foreground(color).Render("|| Paused"))
 		case StateDone:
-			stateStr = doneStyle.Foreground(color).Render("✓ Done! Press [s] to continue")
+			lines = append(lines, doneStyle.Foreground(color).Render("Done! Press [s] to continue"))
 		}
-		b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, stateStr))
-		b.WriteString("\n")
 	}
 
+	lines = append(lines, "")
+
 	// Separator + stats summary
-	separator := lipgloss.NewStyle().Foreground(colorMuted).Render(strings.Repeat("─", 40))
-	b.WriteString("\n")
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, separator))
-	b.WriteString("\n")
-	statsLine := statsLineStyle.Render(m.stats.SummaryLine())
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, statsLine))
-	b.WriteString("\n\n")
+	lines = append(lines, lipgloss.NewStyle().Foreground(colorMuted).Render(strings.Repeat("-", 40)))
+	lines = append(lines, statsLineStyle.Render(m.stats.SummaryLine()))
+	lines = append(lines, "")
 
 	// Help
-	helpStr := helpStyle.Render(m.help.View(m.keys))
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, helpStr))
-	b.WriteString("\n")
+	lines = append(lines, helpStyle.Render(m.help.View(m.keys)))
 
-	return b.String()
+	content := strings.Join(lines, "\n")
+
+	return lipgloss.Place(m.viewWidth(), m.viewHeight(), lipgloss.Center, lipgloss.Center, content)
 }
 
 func (m Model) statsView() string {
-	var b strings.Builder
+	var lines []string
 
-	title := statsOverlayTitle.Render("📊 SESSION STATISTICS")
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, title))
-	b.WriteString("\n\n")
+	lines = append(lines, statsOverlayTitle.Render("SESSION STATISTICS"))
+	lines = append(lines, "")
+	separator := lipgloss.NewStyle().Foreground(colorMuted).Render(strings.Repeat("-", 35))
+	lines = append(lines, separator)
+	lines = append(lines, "")
+	lines = append(lines, statsOverlayItem.Render(m.stats.DetailView()))
+	lines = append(lines, "")
+	lines = append(lines, separator)
+	lines = append(lines, "")
+	lines = append(lines, helpStyle.Render("Press [tab] to return to timer"))
 
-	separator := lipgloss.NewStyle().Foreground(colorMuted).Render(strings.Repeat("─", 35))
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, separator))
-	b.WriteString("\n\n")
+	content := strings.Join(lines, "\n")
 
-	detail := statsOverlayItem.Render(m.stats.DetailView())
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, detail))
-	b.WriteString("\n\n")
-
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, separator))
-	b.WriteString("\n\n")
-
-	hint := helpStyle.Render("Press [tab] to return to timer")
-	b.WriteString(lipgloss.PlaceHorizontal(m.viewWidth(), lipgloss.Center, hint))
-	b.WriteString("\n")
-
-	return b.String()
+	return lipgloss.Place(m.viewWidth(), m.viewHeight(), lipgloss.Center, lipgloss.Center, content)
 }
 
 func (m Model) viewWidth() int {
@@ -255,4 +238,11 @@ func (m Model) viewWidth() int {
 		return m.width
 	}
 	return 50
+}
+
+func (m Model) viewHeight() int {
+	if m.height > 0 {
+		return m.height
+	}
+	return 24
 }
